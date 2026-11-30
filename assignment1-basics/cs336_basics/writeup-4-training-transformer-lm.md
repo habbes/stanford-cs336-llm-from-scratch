@@ -692,7 +692,7 @@ def update_param(param, lr, beta_1, beta_2, eps, has_converged):
     for not has_converged()
         g = get_gradient(param)
         m = beta_1 * m + (1 - beta_1) * g
-        v = beta_2 * m + (1 - beta_2) * (g**2)
+        v = beta_2 * v + (1 - beta_2) * (g**2)
         param.data -= lr * (m/(sqrt(v) + eps))
 
 ```
@@ -1098,6 +1098,7 @@ i.e. that the latest gradient has the individual largest weight, that weights de
 as gradients get older and when we have sufficient gradients, the aggregate
 weight of previous gradients will exceed that of the latest. The original `m[t]` already
 bears some of these properties:
+
 - The latest gradient has weight `1-beta` which is always the largest individual, since all gradients start with 1-beta and get progressively attenuated in each iteraton by being multiplied by beta which is < 1.
 
 We already calculated the total weight of all gradients: `1 - beta**t`. In my earlier
@@ -1119,3 +1120,24 @@ the remaining weights will have aggregate weight close to beta, which is greater
 Will this matches the solution appears to match the from the paper, I think the justification is not as robust as the
 statistical grounding of the paper. But it was still interesting to see if an adjustment of my earlier reasoning
 would have led me to the same conclusion, even if with weaker mathematical support.
+
+#### 4.3.1.e Adam's pseudocode
+
+Now that we have all the pieces, we can complete the Adam optimizer algorithm
+
+```python
+def update_param(param, lr, beta_1, beta_2, eps, has_converged):
+    m = 0
+    v = 0
+    t = 0
+    for not has_converged()
+        t = t + 1
+        g = get_gradient(param)
+        m = beta_1 * m + (1 - beta_1) * g
+        m_normalized = m / (1 - b**t)
+        v = beta_2 * v + (1 - beta_2) * (g**2)
+        v_normalized = v / (1 - beta_2**t)
+        param.data -= lr * (m_normalized/(sqrt(v_normalized) + eps))
+```
+
+And we have achieved an algorithm that addresses all the goals we had at the beginning.
