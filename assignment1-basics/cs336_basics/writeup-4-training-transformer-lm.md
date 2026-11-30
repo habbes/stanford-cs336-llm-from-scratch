@@ -635,7 +635,7 @@ Based on the update formula above, we can imagine the Adam algorithm to look as 
 def update_param(param, lr, beta_1, beta_2, eps, has_converged):
     m = 0
     v = 0
-    for not has_converged()
+    while not has_converged()
         g = get_gradient(param)
         m = beta_1 * m + (1 - beta_1) * g
         v = beta_2 * m + (1 - beta_2) * (g**2)
@@ -1130,7 +1130,7 @@ def update_param(param, lr, beta_1, beta_2, eps, has_converged):
     m = 0
     v = 0
     t = 0
-    for not has_converged()
+    while not has_converged()
         t = t + 1
         g = get_gradient(param)
         m = beta_1 * m + (1 - beta_1) * g
