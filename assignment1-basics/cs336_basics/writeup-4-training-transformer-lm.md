@@ -1134,10 +1134,31 @@ def update_param(param, lr, beta_1, beta_2, eps, has_converged):
         t = t + 1
         g = get_gradient(param)
         m = beta_1 * m + (1 - beta_1) * g
-        m_normalized = m / (1 - b**t)
+        m_normalized = m / (1 - beta_1**t)
         v = beta_2 * v + (1 - beta_2) * (g**2)
         v_normalized = v / (1 - beta_2**t)
         param.data -= lr * (m_normalized/(sqrt(v_normalized) + eps))
 ```
 
 And we have achieved an algorithm that addresses all the goals we had at the beginning.
+
+We can improve the efficiency of the algorithm by changing the order of operations
+and simplifying out `m_normalized` and `v_normalized` based on:
+
+![alt text](adam-equation-simplify-efficiency.png)
+
+The algorithm then becomes:
+
+```python
+def update_param(param, lr, beta_1, beta_2, eps, has_converged):
+    m = 0
+    v = 0
+    t = 0
+    while not has_converged()
+        t = t + 1
+        g = get_gradient(param)
+        m = beta_1 * m + (1 - beta_1) * g
+        v = beta_2 * v + (1 - beta_2) * (g**2)
+        lr_t = lr * sqrt(1 - beta_2**t) / (1 - beta_1**t)
+        param.data -= lr_t * m/(sqrt(v) + eps)
+```
