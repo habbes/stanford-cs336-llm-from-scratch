@@ -156,6 +156,12 @@ uv run pytest -k test_4d_scaled_dot_product_attention
 uv run pytest -k test_multihead_self_attention
 ```
 
+### Cross-Entropy tests
+
+```sh
+uv run pytest -k test_cross_entropy
+```
+
 ### AdamW tests
 
 ```sh

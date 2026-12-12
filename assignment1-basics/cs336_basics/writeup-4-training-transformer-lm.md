@@ -279,6 +279,27 @@ really simplify the second term though since it's a log of sums (and not a log o
 l[i] = -x[i + 1] + log(sum(exps))
 ```
 
+I've implemented the `cross_entropy` function in [`nn_modules.py`](./nn_modules.py).
+It's passing tests:
+
+```sh
+uv run pytest -k test_cross_entropy
+```
+
+```sh
+uv run pytest -k test_cross_entropy
+======================================================================== test session starts ========================================================================
+platform darwin -- Python 3.13.9, pytest-9.0.2, pluggy-1.6.0
+rootdir: /Users/habbes/code/learn/stanford-cs336-llm-from-scratch/assignment1-basics
+configfile: pyproject.toml
+plugins: jaxtyping-0.3.9, timeout-2.4.0
+collected 48 items / 47 deselected / 1 selected                                                                                                                     
+
+tests/test_nn_utils.py::test_cross_entropy PASSED
+
+================================================================= 1 passed, 47 deselected in 0.10s ==================================================================
+```
+
 ### 4.1.b Perplexity
 
 Cross-entropy suffices for training, but when we evaluate the model, we also want to report perplexity. 
