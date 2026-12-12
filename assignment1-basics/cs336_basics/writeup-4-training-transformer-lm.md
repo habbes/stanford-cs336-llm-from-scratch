@@ -1162,3 +1162,119 @@ def update_param(param, lr, beta_1, beta_2, eps, has_converged):
         lr_t = lr * sqrt(1 - beta_2**t) / (1 - beta_1**t)
         param.data -= lr_t * m/(sqrt(v) + eps)
 ```
+
+### 4.3.2 AdamW = Adam + weight decay
+
+[AdamW Paper: Decoupled Weight Decay Regularization](https://arxiv.org/pdf/1711.05101)
+
+The AdamW paper makes the observation that SGD with regularization still outperforms
+Adam and similar adaptive algorithms in various tasks. It obersves that regularization
+doesn't seem to work as well for Adam + co as it does for SGD.
+
+The main contribution of AdamW is to adapt regularization and weight decay for
+algorithms that adapt the update weight per parameter, like Adam. L2 regularization
+is a technique used to penalize large weights during training, promote
+smoother curves and reduce overfitting. It does this by adding a penalty based
+on paramter maginute (L2 norm) to the loss function:
+
+![alt text](adamw-l2-regularization.png)
+
+In the equation above, `lambda` controls the regularization strength. When it's 0,
+there's no regularization, weights are allowed to grow arbitrarily large if they
+reduce the loss. When `lambda` is small, it gently pulls toward zero. Weights can still grow large when they genuinely reduce task loss,
+while idle or noisy weights get shrunk. When it's high (>= 1), heavy penalty on weight magnitude.
+The optimizer aggressively shrinks weights toward zero even at the cost of higher training error.
+
+The gradient of the regularized loss function adds the `lambda * param` factor to the non-regularized gradient.
+
+Now if we apply the regularized gradient to the parameter update rule, we can see how it becomes equivalent to weight decay:
+
+![alt text](adamw-classic-weight-decay.png)
+
+```python
+param[t+1] = param[t] - lr * gradient - lr * lambda * paramt[t]
+```
+
+If we pick a value of `lambda` such that it absorbs the global learning rate, the update rule is equivalent
+to weight decay as proposed in [Hanson & Pratt (1988)](https://proceedings.neurips.cc/paper/1988/file/1c9ac0159c94d8d0cbedc973445af2da-Paper.pdf).
+
+```python
+param[t+1] = param[t] - lr * gradient - lambda * paramt[t]
+```
+
+*Note*: In PyTorch (and the assignment), the learning rate is not absorbed into the weight decay hyperparam.
+So it matches the earlier variant: `- lr * lambda * param[t]`. But the paper matches the second variant
+to emphasize its equivalent to the 1988 weight decay formulation: `- lambda * param[t]`
+
+It's for this reason that regularization and weight decay were used interchangeably, even in machine learning libraries.
+The AdamW paper makes the case that while L2 regularization is equivalent to weight decay for SGD, this case
+does not apply to Adam. And using L2 regularization for Adam results in parameters with historic large weights
+not being reduced as much as they should.
+
+The central difference is that in Adam compared to SGD, the gradient is not applied in the parameter update rule
+directly, but is encapsulated in the historical moments/weighted average estimates. This changes the
+effect of L2 reguralization on Adam compared to its effect on SGD:
+
+![alt text](adam-with-l2-regularization.png)
+
+To address this, AdamW proposes decoupling the weight decay from the gradient computation. Instead of applying L2 regularization
+to the loss function, we apply the weight decay independently to the update computation as a last step.
+
+![alt text](adam-with-decoupled-weight-decay.png)
+
+So basically `AdamW` adds a weight decay term `- lambda * param` to the update rule.
+
+We can apply this to the optimized pseudocode as follows:
+
+```python
+def update_param(param, lr, beta_1, beta_2, weight_decay, eps, has_converged):
+    m = 0
+    v = 0
+    t = 0
+    while not has_converged()
+        t = t + 1
+        g = get_gradient(param)
+        m = beta_1 * m + (1 - beta_1) * g
+        v = beta_2 * v + (1 - beta_2) * (g**2)
+        lr_t = lr * sqrt(1 - beta_2**t) / (1 - beta_1**t)
+        param.data -= lr_t * m/(sqrt(v) + eps) + weight_decay * param.data
+```
+
+The **AdamW** paper also adds a developer determined scheduler to account for the fact
+that we may want to adjust the global learning rate and weight decay factor over time.
+The scheduler is flexible, it could be fixed, could decay over time, it could be used
+for warm resets, etc.
+
+```python
+def update_param(param, lr, beta_1, beta_2, weight_decay, eps, get_scheduler, has_converged):
+    m = 0
+    v = 0
+    t = 0
+    while not has_converged()
+        t = t + 1
+        g = get_gradient(param)
+        m = beta_1 * m + (1 - beta_1) * g
+        v = beta_2 * v + (1 - beta_2) * (g**2)
+        lr_t = lr * sqrt(1 - beta_2**t) / (1 - beta_1**t)
+        scheduler = get_scheduler(t)
+        param.data -= scheduler * (lr_t * m/(sqrt(v) + eps) + weight_decay * param.data)
+```
+
+Remember that in the Paper's version we assume that `weight_decay` already absorbs the `lr`. But in
+PyTorch's implementation, and the assignment, the `weight_decay` is multiplied explicitly to the `lr`.
+If we adopt that here, the algorithm would look like:
+
+```python
+def update_param(param, lr, beta_1, beta_2, weight_decay, eps, get_scheduler, has_converged):
+    m = 0
+    v = 0
+    t = 0
+    while not has_converged()
+        t = t + 1
+        g = get_gradient(param)
+        m = beta_1 * m + (1 - beta_1) * g
+        v = beta_2 * v + (1 - beta_2) * (g**2)
+        lr_t = lr * sqrt(1 - beta_2**t) / (1 - beta_1**t)
+        scheduler = get_scheduler(t)
+        param.data -= scheduler * (lr_t * m/(sqrt(v) + eps) + lr * weight_decay * param.data)
+```
