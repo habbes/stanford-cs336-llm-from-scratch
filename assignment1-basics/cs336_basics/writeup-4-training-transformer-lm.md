@@ -1278,3 +1278,51 @@ def update_param(param, lr, beta_1, beta_2, weight_decay, eps, get_scheduler, ha
         scheduler = get_scheduler(t)
         param.data -= scheduler * (lr_t * m/(sqrt(v) + eps) + lr * weight_decay * param.data)
 ```
+
+### 4.3.3 AdamW from assignment
+
+Now that I have a decent understanding of the algorithm from intuition, let's go back to the assignment instructions.
+
+The assignment instructions also propose the following pseudocode:
+
+![alt text](adamw-assignment-pseudocode.png)
+
+The pseudocode matches what I derived, but with a different order of operations:
+
+```python
+params = init_params()
+m = 0 # initialize value of first moment vector, same shape as params
+v = 0 # initialize second moment vector, same shape as params
+for t = 1..T:
+    B = sample_batch_of_data()
+    g = gradient_of_loss(param, B)
+    lr_t = lr * sqrt(1 - beta_2**t)/(1 - beta_1**t) # compute adjusted lr for iteration t
+    param = param - lr * weight_decay * param # apply weight decay
+    m = beta_1 * m + (1 - beta_1) * g # update first moment estimate
+    v = beta_2 * v + (1 - beta_2) * g**2 # update second moment estimate
+    param = param - lr_t * (m / (sqrt(v) + eps)) # apply moment-adjusted weight updates
+```
+
+### 4.3.4 AdamW implementation
+
+I've implemented the `AdamW` class in [`optimizers.py`](./optimizers.py)`.
+
+And I've run the test case:
+
+```sh
+uv run pytest -k test_adamw
+```
+
+```sh
+uv run pytest -k test_adamw
+======================================================================== test session starts ========================================================================
+platform darwin -- Python 3.13.9, pytest-9.0.2, pluggy-1.6.0
+rootdir: /Users/habbes/code/learn/stanford-cs336-llm-from-scratch/assignment1-basics
+configfile: pyproject.toml
+plugins: jaxtyping-0.3.9, timeout-2.4.0
+collected 48 items / 47 deselected / 1 selected                                                                                                                     
+
+tests/test_optimizer.py::test_adamw PASSED
+
+================================================================= 1 passed, 47 deselected in 0.85s ==================================================================
+```

@@ -53,16 +53,17 @@ class SGD(torch.optim.Optimizer):
         return loss
 
 class AdamW(torch.optim.Optimizer):
-    def __init__(self, params, lr, b1, b2, eps, decay_rate):
+    def __init__(self, params, lr, betas, eps, weight_decay):
         if lr < 0:
             raise ValueError(f"Invalid learning rate {lr}.")
-        
+
+        beta1, beta2 = betas
         defaults = {
             "lr": lr,
-            "b1": b1,
-            "b2": b2,
+            "beta1": beta1,
+            "beta2": beta2,
             "eps": eps,
-            "decay_rate": decay_rate
+            "weight_decay": weight_decay
         }
         super().__init__(params, defaults)
     
@@ -70,11 +71,30 @@ class AdamW(torch.optim.Optimizer):
         loss = None if closure is None else closure()
 
         for group in self.param_groups:
-            group_state = self.state[group]
-            group_state
+            lr = group["lr"]
+            beta1 = group["beta1"]
+            beta2 = group["beta2"]
+            eps = group["eps"]
+            weight_decay = group["weight_decay"]
             for p in group["params"]:
                 if p.grad is None:
                     continue
-        
-        # TODO implement
+
+                state = self.state[p]
+                m = state.get("m", 0)
+                v = state.get("v", 0)
+                t = state.get("t", 1)
+
+                grad = p.grad.data
+
+                
+                p.data -= lr * weight_decay * p.data # apply weight decay
+                m = beta1 * m + (1 - beta1) * grad # update first moment estimate
+                v = beta2 * v + (1 - beta2) * grad ** 2 # update second moment estiamte
+                lr_t = lr * math.sqrt(1 - beta2**t) / (1 - beta1**t) # compute adjusted lr for timestep t
+                p.data -= lr_t * m / (torch.sqrt(v) + eps)
+                state["t"] = t + 1
+                state["m"] = m
+                state["v"] = v
+
         return loss
