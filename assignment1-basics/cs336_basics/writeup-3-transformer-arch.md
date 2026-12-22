@@ -1667,7 +1667,7 @@ So first let's go through all the components of the Transformer and list out the
     - `ScaledDotProductAttention`:
         - `Q @ K.T`: `2 * num_heads * n * d_k * n`
         - `weights @ V`: `2 * num_heads * n * n * d_v`
-    - `Wo(y)`: `2 * n * num_heads * d_v * d_model
+    - `Wo(y)`: `2 * n * num_heads * d_v * d_model`
     - Total cost per batch of input sequences: Add everything up and multiply by batch size.
   - `RMSNorm`: no matrix multiplies
   - `FFSwiGLU` (3 main Linear/matrix multiples and some elementwise products.)
@@ -1675,7 +1675,7 @@ So first let's go through all the components of the Transformer and list out the
     - `W3(x)`: `2 * n * d_model * d_ff`
     - `W2(x)`: `2 * n * d_ff * d_model`
     - Total cost per n tokens: `3 * (2 * n * d_model * d_ff)`
-    - Cost per batch of `b` input sequences: `6 * b * n * d_model * d_ff)
+    - Cost per batch of `b` input sequences: `6 * b * n * d_model * d_ff`
 - `RMSNorm`: no matrix multiplies
 - `Linear (d_model, vocab_size)` LM Head:
   - Cost per input token: `2 * d_model * vocab_size`

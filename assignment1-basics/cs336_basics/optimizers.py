@@ -63,7 +63,8 @@ class AdamW(torch.optim.Optimizer):
             "beta1": beta1,
             "beta2": beta2,
             "eps": eps,
-            "weight_decay": weight_decay
+            "weight_decay": weight_decay,
+            "step_count": 1
         }
         super().__init__(params, defaults)
     
@@ -76,25 +77,31 @@ class AdamW(torch.optim.Optimizer):
             beta2 = group["beta2"]
             eps = group["eps"]
             weight_decay = group["weight_decay"]
+            t = group["step_count"]
             for p in group["params"]:
                 if p.grad is None:
                     continue
 
                 state = self.state[p]
-                m = state.get("m", 0)
+
+                # initialized as 0 scalar for simplicity, but will be broadcasted
+                # into tensor of shape p.data.shape by torch
+                m = state.get("m", 0) 
                 v = state.get("v", 0)
-                t = state.get("t", 1)
 
                 grad = p.grad.data
-
                 
                 p.data -= lr * weight_decay * p.data # apply weight decay
+
                 m = beta1 * m + (1 - beta1) * grad # update first moment estimate
-                v = beta2 * v + (1 - beta2) * grad ** 2 # update second moment estiamte
-                lr_t = lr * math.sqrt(1 - beta2**t) / (1 - beta1**t) # compute adjusted lr for timestep t
+                v = beta2 * v + (1 - beta2) * grad ** 2 # update second moment estimate
+                # m and v are now tensors of shape p.data
+
+                lr_t = lr * math.sqrt(1 - beta2**t) / (1 - beta1**t) # compute adjusted lr for 
                 p.data -= lr_t * m / (torch.sqrt(v) + eps)
-                state["t"] = t + 1
                 state["m"] = m
                 state["v"] = v
+
+            group["step_count"] = t + 1
 
         return loss
