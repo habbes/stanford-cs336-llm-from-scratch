@@ -1347,3 +1347,104 @@ tests/test_optimizer.py::test_adamw PASSED
 
 ================================================================= 1 passed, 47 deselected in 0.85s ==================================================================
 ```
+
+### 4.3.5 Resource accounting for training with AdamW
+
+> Let us compute how much memory and compute running AdamW requires. Assume we are using
+> float32 for every tensor.
+> (a) How much peak memory does running AdamW require? Decompose your answer based on the
+> memory usage of the parameters, activations, gradients, and optimizer state. Express your
+> answer in terms of the batch_size and the model hyperparameters (`vocab_size`,
+> `context_length`, `num_layers`, `d_model`, `num_heads`). Assume `𝑑ff = d_model * 8/3`
+>
+> For simplicity, when calculating memory usage of activations, consider only the following
+> components:
+> - Transformer block
+>   - RMSNorm(s)
+>   - Multi-head self-attention sublayer: `QKT` projections, `QKT` matrix multiply, `softmax`, weighted sum of values, output projection.
+>   - Position-wise feed-forward (SwiGLU): W1, W2, SiLU on the gate branch, element-wise, product, W3
+> - final RMSNorm
+> - output embedding
+> - cross-entropy on logits
+>
+> **Deliverable**: An algebraic expression for each of parameters, activations, gradients, and
+> optimizer state, as well as the total.
+
+This question is similar to the resource accounting (model memory and FLOPs) in the previous
+chapter. But this time I need to account for the active memory needed to train the model,
+i.e. both forward and backward pass
+this means not only counting parameters, but also gradients, optimizer state and activations.
+Activations in this case refers to the results of intermediate computations. During
+inference, we only care about forward pass, so the results of intermediate computations
+can be freed after they're consumed.
+However, during training we also care about backward pass, we need to keep these intermediate
+activations in memory because they're needed to compute the gradients of preceding layers.
+
+For this resource accounting, I'm going to assume that we only count gradients for
+trainable parameters. The assumption is that PyTorch will compute gradients for intermediate activations,
+those gradients are not retained, they're propagated back to the parameter gradients
+then dropped. I will count activations based on output tensors of the relevant operations,
+rather than each variable declared in my implementation.
+
+For optimizer state, I'll count the `m` and `v` tensors.
+
+I will start with a breakdown for each component before summarizing the final deliverable:
+
+- `Embedding` module:
+  - parameters: `vocab_size * d_model`
+  - activations: 0
+  - gradients: `vocab_size * d_model`
+  - optimizer state: `2 * vocab_size * d_model`
+    - m: `vocab_size * d_model`
+    - v: `vocab_size * d_model`
+- `TransformerBlock` (x `num_layers`)
+  - `RMSNorm` (x2):
+    - parameters:
+      - `g`: `d_model`
+    - activations: `batch_size * context_length * d_model` (counting only the ouput activation tensor, since the instructions to mention breaking it down)
+    - gradients: `d_model` (for `g`)
+    - optimizer state: `2 * d_model`
+  - `MultiHeadSelfAttention`
+    - parameters:
+      - `Wq`: `d_model * num_heads * d_k`
+      - `Wk`: `d_model * num_heads * d_k`
+      - `Wv`: `d_model * num_heads * d_v`
+      - `Wo`: `num_heads * d_v * d_model`
+    - activations:
+      - `Q` projection (`Wq(x)`): `batch_size * context_length * num_heads * d_k`
+      - `K` projection (`Wk(x)`): `batch_size * context_length * num_heads * d_k`
+      - `V` projection (`Wv(x)`): `batch_size * context_length * num_heads * d_v`
+      - scaled dot-product attention:
+        - `Q@K.T`: `batch_size * num_heads * context_length * context_length`
+        - `softmax`: `batch_size * num_heads * context_length * context_length`
+        - weighted sum: `batch_size * num_heads * context_length * d_v`
+      - `O` projection (`Wo(o)`): `batch_size * context_length * d_model`
+    - gradients: (same as parameters)
+    - optimizer state:  2x parameters
+  - `SwiGLU`:
+    - parameters:
+      - `W1`: `d_model * d_ff`
+      - `W2`: `d_ff * d_model`
+      - `W3`: `d_model * d_ff`
+    - activations:
+      - `W1(x)`: `batch_size * context_length * d_ff`
+      - `W3(x)`: `batch_size * context_length * d_ff`
+      - SiLU (`y = w1 * sigmoid(w1)`): `batch_size * context_length * d_ff`
+      - elementwise product (`y = y * w3`): `batch_size * context_length * d_ff`
+      - `W2(y)`: `batch_size * context_length * d_model`
+    - gradients: same as parameters
+    - optimizer state: 2x parameters
+- output `RMSNorm`
+  - parameters:
+    - `g`: `d_model`
+  - activations: `batch_size * context_length * d_model`
+  - gradients: `d_model` (for `g`)
+  - optimizer state: `2 * d_model`
+- output embedding (LM Head or logits):
+  - parameters: `d_model * vocab_size`
+  - activations: `batch_size * context_length * vocab_size`
+  - gradients: same as parameters
+  - optimizer state: 2x parameters
+- cross-entropy on logits
+  - activations: `batch_size * context_length * vocab_size` (we need to retain exponent of each logit)
+
