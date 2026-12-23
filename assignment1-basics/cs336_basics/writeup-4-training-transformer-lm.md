@@ -1350,6 +1350,8 @@ tests/test_optimizer.py::test_adamw PASSED
 
 ### 4.3.5 Resource accounting for training with AdamW
 
+#### 4.3.5.a Memory usage expression
+
 > Let us compute how much memory and compute running AdamW requires. Assume we are using
 > float32 for every tensor.
 > (a) How much peak memory does running AdamW require? Decompose your answer based on the
@@ -1447,4 +1449,174 @@ I will start with a breakdown for each component before summarizing the final de
   - optimizer state: 2x parameters
 - cross-entropy on logits
   - activations: `batch_size * context_length * vocab_size` (we need to retain exponent of each logit)
+
+Now let me group and aggregate them into parameters, activations, gradients and optimizer state as requested in the instructions:
+
+Let's start with parameters:
+
+```python
+parameters =  vocab_size * d_model # input embedding
+    + 2 * num_layers * d_model # Transformer blocks RMSNorm
+    + 4 * num_layers * d_model * d_model # Transformer blocks MultiHeadSelfAttention projections, where num_heads * d_k = d_model
+    + 3 * num_layers * d_model * (8/3) * d_model # SwiGLU, d_ff = 8 / 3 * d_model
+    + d_model # final RMSNorm
+    + d_model * vocab_size # output embedding
+```
+
+```python
+parameters =  vocab_size * d_model # input embedding
+    + 2 * num_layers * d_model # Transformer blocks RMSNorm
+    + 4 * num_layers * d_model**2 # Transformer blocks MultiHeadSelfAttention projections
+    + 8 * num_layers * d_model**2 # SwiGLU
+    + d_model # final RMSNorm
+    + d_model * vocab_size # output embedding
+```
+
+We can collect similar terms:
+
+```python
+parameters =
+    d_model                             # Final RMSNorm
+    + 2 * vocab_size * d_model          # Input and output embeddings
+    + 2 * num_layers * d_model          # RMSNorms inside Transformer blocks
+    + 12 * num_layers * d_model**2      # Attention and SwiGLU weight matrices
+```
+
+We'll multiply this by 4 to estimate memory usage of parameters assuming float32.
+
+
+We have a gradient for each parameter, so we'll use the same expression:
+
+```python
+gradients =
+    d_model                             # Final RMSNorm
+    + 2 * vocab_size * d_model          # Input and output embeddings
+    + 2 * num_layers * d_model          # RMSNorms inside Transformer blocks
+    + 12 * num_layers * d_model**2      # Attention and SwiGLU weight matrices
+```
+
+Optimizer state is 2x parameters (first and second moment estimates):
+
+```python
+optimizer_state = 2 * (
+    d_model                             # Final RMSNorm
+    + 2 * vocab_size * d_model          # Input and output embeddings
+    + 2 * num_layers * d_model          # RMSNorms inside Transformer blocks
+    + 12 * num_layers * d_model**2      # Attention and SwiGLU weight matrices
+)
+```
+
+Now let me collect and aggregate the counts for activations:
+
+```python
+activations = 
+    2 * num_layers * batch_size * context_length * d_model  # RMSNorms inside Transformer blocks
+    + 3 * num_layers * batch_size * context_length * d_model # Q, K, V projections in MHSA, num_heads * d_k = d_model
+    + num_layers * batch_size * num_heads * context_length * context_length # Q@K.T in scaled dot-product attention
+    + num_layers * batch_size * num_heads * context_length * context_length # softmax in scaled dot-product attention
+    + num_layers * batch_size * context_length * d_model # weighted sums in scaled dot-product attention
+    + num_layers * batch_size * context_length * d_model # Wo projection in MHSA
+    + 2 * num_layers * batch_size * context_length * d_ff # SwiGLU W1(x) ad W3(x)
+    + num_layers * batch_size * context_length * d_ff # SwiGLU SiLU
+    + num_layers * batch_size * context_length * d_ff # SwiGLU elementwise product
+    + num_layers * batch_size * context_length * d_model # SwiGLU W2(y)
+    + batch_size * context_length * d_model # Final RMSNorm
+    + batch_size * context_length * vocab_size # Output Embedding
+    + batch_size * context_length * vocab_size # Cross-entropy on logits
+```
+
+```python
+activations =
+    8 * num_layers * batch_size * context_length * d_model
+    + 4 * (8/3) * num_layers * batch_size * context_length * d_model # d_ff = (8/3) * d_model
+    + batch_size * context_length * d_model
+    + 2 * batch_size * context_length * vocab_size
+    + 2 * num_layers * batch_size * num_heads * context_length**2
+```
+
+```python
+activations =
+    2 * batch_size * context_length * vocab_size
+    + batch_size * context_length * d_model
+    + (56/3) * num_layers * batch_size * context_length * d_model # 8 + 4 * 8/3 = 56/3 = 18.66667
+    + 2 * num_layers * batch_size * num_heads * context_length**2
+```
+
+```python
+activations = 
+    batch_size * context_length * (
+        2 * vocab_size
+        + d_model
+        + (56/3) * num_layers * d_model
+        + 2 * num_layers * num_heads * context_length
+    )
+```
+
+**Deliverable**
+
+Let:
+ - `L`: `num_layers`
+ - `V`: `vocab_size`
+ - `B`: `batch_size`
+ - `H`: `num_heads`
+ - `N`: `context_length`
+ - `M`: `d_model`
+
+To get the memory usage estimate for `float32`, we multiply the count by 4:
+
+| Category  | Memory usage (bytes)                                          |
+|-----------|------------------------------------------------------------|
+| Parameters | `4 * (M + 2VM + 2LM + 12LM**2)`
+| Gradients  | `4 * (M + 2VM + 2LM + 12LM**2)`
+| Optimizer state | `4 * 2 * (M + 2VM + 2LM + 12LM**2)`
+| Activations | `4 * B * N * (2V + M + (56/3)LM + 2LHN)`
+| Total | ` 16(M + 2VM + 2LM + 12LM**2) + 4BN(2V + M + (56/3)LM + 2LHN)` |
+
+#### 4.3.5.b Maximum batch size for GPT2-2 XL for 80GB memory
+
+> Instantiate your answer for a GPT-2 XL-shaped model to get an expression that only
+> depends on the batch_size. What is the maximum batch size you can use and still fit within
+> 80GB memory?
+>
+> **Deliverable**: An expression that looks like 𝑎 ⋅ batch_size + 𝑏 for numerical values 𝑎, 𝑏, and a
+> number representing the maximum batch size.
+
+Total memory usage expression:
+
+```
+16(M + 2VM + 2LM + 12LM**2) + 4BN(2V + M + (56/3)LM + 2LHN)
+```
+
+GPT-2 XL:
+- `V`: 50,257
+- `N`: 1,024
+- `L`: 48
+- `M`: 1600
+- `H`: 25
+
+Note, in GPT-2 XL, `d_ff` is 4,288 (nearest multiple of 64 to 8/3 * 1600). However for the computations in this section, I assumed `d_ff` is exactly `8/3 d_model`
+based on the assignment instructions.
+
+I created a function `gpt2_xl_adamw_max_batch_size_80gb_mem` in [`resource_accounting.py`](./resource_accounting.py) to
+break down the memory usage into `a * batch_size + b` expression
+
+```sh
+uv run python -m cs336_basics.resource_accounting
+```
+
+```sh
+Memory estimate for AdamW based on batch size GPT2 XL, 80B target mem
+total mem: a * batch_size + b
+total mem: 6294974464.0 * batch_size + 26168601600
+max batch size for target memory 85899345920 = 9.488639653995584
+max nearest power of 2 batch size: 8
+memory usage based on batch size 8 = 76528397312.0
+```
+
+The memory usage expression is **`6294974464 * batch_size + 26168601600`**
+
+To get the max batch size for 80GB, I used the expression `batch_size = (target_memory - b)/a` and got **`9.488639653995584`**.
+
+The nearest power of 2 is `8`. So practically the **maximum batch size to train GPT-2 XL sized model with AdamW within 80GB is 8**.
+
 

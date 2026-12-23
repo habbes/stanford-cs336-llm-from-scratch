@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from abc import ABC, abstractmethod
 from typing import Callable, Collection
+import math
 
 @dataclass
 class HyperParams:
@@ -151,6 +152,34 @@ def create_transformer_flops_counter():
     return flops_counter
 
 
+def print_max_batch_size_for_adamw_training(description, h: HyperParams, target_memory: int):
+    """
+    Creates a resource counter that estimates the memory usage
+    of training AdamW. The resource counter is presented
+    as a linear function of the batch_size, i.e. `a * batch_size + b`,
+    where a and b are numerical values that will be computed by
+    by the resource counter based on the other components (d_model, vocab_size, context_length, num_heads, num_layers).
+    So the counter will have two groups: one representing the components dependent on the batch size (i.e. a),
+    and the other representing the components independent of the batch size (i.e. b)
+
+    16(M + 2VM + 2LM + 12LM**2) + 4BN(2V + M + (56/3)LM + 2LHN)
+    """
+    print("Memory estimate for AdamW based on batch size", description)
+    a = 4 * h.context_length * (2 * h.vocab_size + h.d_model + (56/3) * h.num_layers * h.d_model + 2 * h.num_layers + h.num_heads + h.context_length)
+    b = 16 * (h.d_model + 2 * h.vocab_size * h.d_model + 2 * h.num_layers * h.d_model + 12 * h.num_layers * h.d_model**2)
+    print("total mem: a * batch_size + b")
+    print(f"total mem: {a} * batch_size + {b}")
+
+    # a * batch_size + b = target_memory -> batch_size = (target_memory - b) / a
+    max_batch_size = (target_memory - b) / a
+    print(f"max batch size for target memory {target_memory} = {max_batch_size}")
+
+    pow_2_batch_size = 2**math.floor(math.log2(max_batch_size))
+    print(f"max nearest power of 2 batch size: {pow_2_batch_size}")
+
+    mem_estimate = a * pow_2_batch_size + b
+    print(f"memory usage based on batch size {pow_2_batch_size} = {mem_estimate}")
+
 def get_gpt2_xl_config():
     return HyperParams(
         vocab_size=50257,
@@ -226,6 +255,11 @@ def gpt2_xl_increased_context_length_forward_pass_flops():
     config.context_length = 16_384
     print_forward_pass_flops_breakdown("GPT2 XL (context length = 16,384)", config)
 
+def gpt2_xl_adamw_max_batch_size_80gb_mem():
+    config = get_gpt2_xl_config()
+    target_mem = 80 * 2**30
+    print_max_batch_size_for_adamw_training("GPT2 XL, 80B target mem", config, target_mem)
+
 
 if __name__ == '__main__':
     gpt2_xl_trainable_params()
@@ -243,4 +277,6 @@ if __name__ == '__main__':
     print()
     print()
     gpt2_xl_increased_context_length_forward_pass_flops()
+    print()
+    gpt2_xl_adamw_max_batch_size_80gb_mem()
 
