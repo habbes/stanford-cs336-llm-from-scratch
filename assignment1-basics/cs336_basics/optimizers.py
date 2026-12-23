@@ -97,7 +97,7 @@ class AdamW(torch.optim.Optimizer):
                 v = beta2 * v + (1 - beta2) * grad ** 2 # update second moment estimate
                 # m and v are now tensors of shape p.data
 
-                lr_t = lr * math.sqrt(1 - beta2**t) / (1 - beta1**t) # compute adjusted lr for 
+                lr_t = lr * math.sqrt(1 - beta2**t) / (1 - beta1**t) # compute adjusted lr for iteration t
                 p.data -= lr_t * m / (torch.sqrt(v) + eps)
                 state["m"] = m
                 state["v"] = v

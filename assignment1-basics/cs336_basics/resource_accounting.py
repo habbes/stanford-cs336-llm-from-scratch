@@ -165,7 +165,7 @@ def print_max_batch_size_for_adamw_training(description, h: HyperParams, target_
     16(M + 2VM + 2LM + 12LM**2) + 4BN(2V + M + (56/3)LM + 2LHN)
     """
     print("Memory estimate for AdamW based on batch size", description)
-    a = 4 * h.context_length * (2 * h.vocab_size + h.d_model + (56/3) * h.num_layers * h.d_model + 2 * h.num_layers + h.num_heads + h.context_length)
+    a = 4 * h.context_length * (2 * h.vocab_size + h.d_model + (56/3) * h.num_layers * h.d_model + 2 * h.num_layers * h.num_heads * h.context_length)
     b = 16 * (h.d_model + 2 * h.vocab_size * h.d_model + 2 * h.num_layers * h.d_model + 12 * h.num_layers * h.d_model**2)
     print("total mem: a * batch_size + b")
     print(f"total mem: {a} * batch_size + {b}")
@@ -174,11 +174,11 @@ def print_max_batch_size_for_adamw_training(description, h: HyperParams, target_
     max_batch_size = (target_memory - b) / a
     print(f"max batch size for target memory {target_memory} = {max_batch_size}")
 
-    pow_2_batch_size = 2**math.floor(math.log2(max_batch_size))
-    print(f"max nearest power of 2 batch size: {pow_2_batch_size}")
+    int_batch_size = math.floor(max_batch_size)
+    print(f"max nearest int batch size: {int_batch_size}")
 
-    mem_estimate = a * pow_2_batch_size + b
-    print(f"memory usage based on batch size {pow_2_batch_size} = {mem_estimate}")
+    mem_estimate = a * int_batch_size + b
+    print(f"memory usage based on batch size {int_batch_size} = {mem_estimate}")
 
 def get_gpt2_xl_config():
     return HyperParams(

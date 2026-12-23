@@ -1607,16 +1607,55 @@ uv run python -m cs336_basics.resource_accounting
 ```sh
 Memory estimate for AdamW based on batch size GPT2 XL, 80B target mem
 total mem: a * batch_size + b
-total mem: 6294974464.0 * batch_size + 26168601600
-max batch size for target memory 85899345920 = 9.488639653995584
-max nearest power of 2 batch size: 8
-memory usage based on batch size 8 = 76528397312.0
+total mem: 16356614144.0 * batch_size + 26168601600
+max batch size for target memory 85899345920 = 3.651779261535657
+max nearest int batch size: 3
+memory usage based on batch size 3 = 75238444032.0
 ```
 
-The memory usage expression is **`6294974464 * batch_size + 26168601600`**
+The memory usage expression is **`16356614144 * batch_size + 26168601600`**
 
-To get the max batch size for 80GB, I used the expression `batch_size = (target_memory - b)/a` and got **`9.488639653995584`**.
+To get the max batch size for 80GB, I used the expression `batch_size = (target_memory - b)/a` and got **`3.651779261535657`**.
 
-The nearest power of 2 is `8`. So practically the **maximum batch size to train GPT-2 XL sized model with AdamW within 80GB is 8**.
+So practically the **maximum batch size to train GPT-2 XL sized model with AdamW within 80GB is 3**.
+
+#### 4.3.5.c FLOPs in one step of AdamW
+
+> How many FLOPs does running one step of AdamW take?
+>
+> **Deliverable**: An algebraic expression, with a brief justification.
+
+I interpret this as counting the FLOPs in a single AdamW optimization step/iteration,
+excluding gradient computations (i.e assuming gradients are already calculated).
+I will focus on operations that are repeated for each paramter and exclude operations that
+are executed once per iteration or globally (e.g. I'll exclude operations like computing the adjusted learning rate for iteration t, `lr_t` in my implementation).
+
+Most of the operations are a combination of element-wise sums and multiplications by a scalar.
+If we have an operation of the form `aA + bB` where `a` and `b` are scalars, and `A` and `B` are matrices of size `m*n`,
+the this will amount to `3mn` operations (`mn` multplications by `a`, `mn` multiplications by `b` and `mn` element-wise sums).
+
+I will consider each of the following tensor operations as a single FLOP per element if they are applied element-wise between two tensors, or tensor with a scalar:
+- `sqrt`
+- division
+- multiplication
+- addition
+- substraction
+
+I have identified the following operations:
+
+- weight_decay: `params - (lr * weight_decay) * params`
+    - total: `2 * num_params`
+- update first moment: `beta_1 * m + (1 - beta_1) * g`
+    - total: `3 * num_params`
+- update second moment: `beta_2 * v + (1 - beta_2) * g**2`
+    - total: `4 * num_params` (note g**2 is also element-wise tensor operation)
+- weight update: `params - lr * m/(sqrt(v) + eps)`
+    - total: `5 * num_params`
+
+total = `14 * num_params`
+
+And if we break down `num_params` from the previous section, we get:
+
+**FLOPs in a single AdamW step = approx. `14(M + 2VM + 2LM + 12LM**2)`**
 
 
