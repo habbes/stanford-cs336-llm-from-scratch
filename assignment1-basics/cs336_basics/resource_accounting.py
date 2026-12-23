@@ -98,8 +98,6 @@ def create_transformer_params_counter():
         LeafCounter("Embedding", lambda h: h.vocab_size * h.d_model),
         # TODO: is RoPE worth mentioning, it has no trainable params but holds some buffer
         # LeafContainer("RoPE", lambda h: h.context_length * h.d_k * h.d_k),
-        CompositeCounter("RMSNorm",
-            LeafCounter("g", lambda h: h.d_model),
         RepeatCounter("TransformerLayers", lambda h: h.num_layers,
             CompositeCounter("TransformerBlock",
                 CompositeCounter("RMSNorm",
@@ -114,9 +112,7 @@ def create_transformer_params_counter():
                 CompositeCounter("FFSwiGLU",
                     LeafCounter("W1", lambda h: h.d_model * h.d_ff),
                     LeafCounter("W3", lambda h: h.d_model * h.d_ff),
-                    LeafCounter("W2", lambda h: h.d_ff * h.d_model)),
-                CompositeCounter("RMSNorm",
-                    LeafCounter("g", lambda h: h.d_model))))),
+                    LeafCounter("W2", lambda h: h.d_ff * h.d_model))))),
         CompositeCounter("RMSNorm (output)",
             LeafCounter("g", lambda h: h.d_model)),
         LeafCounter("Linear (LM Head)", lambda h: h.d_model * h.vocab_size)))
@@ -142,43 +138,37 @@ def create_transformer_flops_counter():
                     CompositeCounter("ScaledDotProductAttention",
                         LeafCounter("Q @ K.T", lambda h: 2 * h.batch_size * h.num_heads * h.context_length * h.d_k * h.context_length),
                         LeafCounter("weights @ V", lambda h: 2 * h.batch_size * h.num_heads * h.context_length * h.context_length * h.d_k)),
-                    LeafCounter("Wo(y)", lambda h: 2 * h.batch_size * h.num_heads * h.context_length * h.context_length * h.d_k)),
+                    LeafCounter("Wo(y)", lambda h: 2 * h.batch_size * h.context_length * h.num_heads * h.d_k * h.d_model)),
                 CompositeCounter("FFSwiGLU",
                     LeafCounter("W1(x)", lambda h: 2 * h.batch_size * h.context_length * h.d_model * h.d_ff),
                     LeafCounter("W3(x)", lambda h: 2 * h.batch_size * h.context_length * h.d_model * h.d_ff),
-                    LeafCounter("W2(x)", lambda h: 2 * h.context_length * h.d_ff * h.d_model)))),
+                    LeafCounter("W2(x)", lambda h: 2 * h.batch_size * h.context_length * h.d_ff * h.d_model)))),
         LeafCounter("Linear (LM Head)", lambda h: 2 * h.batch_size * h.context_length * h.d_model * h.vocab_size))
     
     return flops_counter
 
-
-def print_max_batch_size_for_adamw_training(description, h: HyperParams, target_memory: int):
+def create_adamw_optimizer_step_flops_counter():
     """
-    Creates a resource counter that estimates the memory usage
-    of training AdamW. The resource counter is presented
-    as a linear function of the batch_size, i.e. `a * batch_size + b`,
-    where a and b are numerical values that will be computed by
-    by the resource counter based on the other components (d_model, vocab_size, context_length, num_heads, num_layers).
-    So the counter will have two groups: one representing the components dependent on the batch size (i.e. a),
-    and the other representing the components independent of the batch size (i.e. b)
+    Creates a resource counter that estimates the number
+    of FLOPs in a single step of the AdamW optimizer
+    (assuming gradients are already computed).
+    The number of FLOPs is estimated by the expression:
 
-    16(M + 2VM + 2LM + 12LM**2) + 4BN(2V + M + (56/3)LM + 2LHN)
+    `14(M + 2VM + 2LM + 12LM**2)`
+
+    where
+        - M: d_model
+        - V: vocab_size
+        - L: num_layers
     """
-    print("Memory estimate for AdamW based on batch size", description)
-    a = 4 * h.context_length * (2 * h.vocab_size + h.d_model + (56/3) * h.num_layers * h.d_model + 2 * h.num_layers * h.num_heads * h.context_length)
-    b = 16 * (h.d_model + 2 * h.vocab_size * h.d_model + 2 * h.num_layers * h.d_model + 12 * h.num_layers * h.d_model**2)
-    print("total mem: a * batch_size + b")
-    print(f"total mem: {a} * batch_size + {b}")
+    counter = LeafCounter("AdamW",
+        lambda h: 14 * (
+            h.d_model
+            + 2 * h.vocab_size * h.d_model
+            + 2 * h.num_layers * h.d_model
+            + 12 * h.num_layers * h.d_model**2))
 
-    # a * batch_size + b = target_memory -> batch_size = (target_memory - b) / a
-    max_batch_size = (target_memory - b) / a
-    print(f"max batch size for target memory {target_memory} = {max_batch_size}")
-
-    int_batch_size = math.floor(max_batch_size)
-    print(f"max nearest int batch size: {int_batch_size}")
-
-    mem_estimate = a * int_batch_size + b
-    print(f"memory usage based on batch size {int_batch_size} = {mem_estimate}")
+    return counter
 
 def get_gpt2_xl_config():
     return HyperParams(
@@ -234,6 +224,66 @@ def print_forward_pass_flops_breakdown(name: str, config: HyperParams):
     print(f"{name} component FLOPs breakdown:")
     print_component_resource_counts(counter, config)
 
+def print_max_batch_size_for_adamw_training(description, h: HyperParams, target_memory: int):
+    """
+    Prints breakdown of the estimates of the memory usage
+    of training AdamW. The resource counter is presented
+    as a linear function of the batch_size, i.e. `a * batch_size + b`,
+    where a and b are numerical values that will be computed by
+    by the resource counter based on the other components (d_model, vocab_size, context_length, num_heads, num_layers).
+    So the counter will have two groups: one representing the components dependent on the batch size (i.e. a),
+    and the other representing the components independent of the batch size (i.e. b)
+
+    16(M + 2VM + 2LM + 12LM**2) + 4BN(2V + M + (56/3)LM + 2LHN)
+    """
+    print("Memory estimate for AdamW based on batch size", description)
+    a = 4 * h.context_length * (2 * h.vocab_size + h.d_model + (56/3) * h.num_layers * h.d_model + 2 * h.num_layers * h.num_heads * h.context_length)
+    b = 16 * (h.d_model + 2 * h.vocab_size * h.d_model + 2 * h.num_layers * h.d_model + 12 * h.num_layers * h.d_model**2)
+    print("total mem: a * batch_size + b")
+    print(f"total mem: {a} * batch_size + {b}")
+
+    # a * batch_size + b = target_memory -> batch_size = (target_memory - b) / a
+    max_batch_size = (target_memory - b) / a
+    print(f"max batch size for target memory {target_memory} = {max_batch_size}")
+
+    int_batch_size = math.floor(max_batch_size)
+    print(f"max nearest int batch size: {int_batch_size}")
+
+    mem_estimate = a * int_batch_size + b
+    print(f"memory usage based on batch size {int_batch_size} = {mem_estimate}")
+
+def print_full_training_flops_breakdown(title: str, config: HyperParams, total_steps: int, device_flops_rate: int, device_mfu_ratio: float):
+    fw_pass_counter = create_transformer_flops_counter()
+    opt_counter = create_adamw_optimizer_step_flops_counter()
+
+    fw_flops = fw_pass_counter.get_resource_count(config)
+    bw_flops = 2 * fw_flops
+    opt_flops = opt_counter.get_resource_count(config)
+
+    effective_flops_rate = device_flops_rate * device_mfu_ratio
+
+    total_flops = total_steps * (fw_flops + bw_flops + opt_flops)
+    duration_sec = total_flops / effective_flops_rate
+    duration_hr = duration_sec / 3600
+
+    print(f"Total FLOPS and training duraton breakdown: {title}")
+    print(f"Forward pass flops per step: {fw_flops}")
+    print(f"Backward pass flops per step: {bw_flops}")
+    print(f"Optimizer update flops per set: {opt_flops}")
+    print(f"Overall flops per step: {fw_flops + bw_flops + opt_flops}")
+    print()
+    print(f"Optimizer steps: {total_steps}")
+    print(f"Total flops: {total_flops}")
+    print()
+    print(f"Device FLOPS per second: {device_flops_rate}")    
+    print(f"Device Model FLOPs Utilization: {device_mfu_ratio}") 
+    print(f"Effective FLOPS per second: {effective_flops_rate}")
+    print()
+    print(f"Total duration in seconds: {duration_sec}")
+    print(f"Total duration in hours: {duration_hr}")
+
+    
+
 def gpt2_xl_forward_pass_flops():
     config = get_gpt2_xl_config()
     print_forward_pass_flops_breakdown("GPT2 XL", config)
@@ -260,6 +310,17 @@ def gpt2_xl_adamw_max_batch_size_80gb_mem():
     target_mem = 80 * 2**30
     print_max_batch_size_for_adamw_training("GPT2 XL, 80B target mem", config, target_mem)
 
+def gpt2_xl_flops_training_duration():
+    config = get_gpt2_xl_config()
+    config.batch_size = 1024
+    print_full_training_flops_breakdown(
+        title="GPT2-XL 400k steps, batch_size=1024, MFU=50%",
+        config=config,
+        total_steps=400000,
+        device_flops_rate=495 * 10**12,
+        device_mfu_ratio=0.5,
+    )
+
 
 if __name__ == '__main__':
     gpt2_xl_trainable_params()
@@ -279,4 +340,6 @@ if __name__ == '__main__':
     gpt2_xl_increased_context_length_forward_pass_flops()
     print()
     gpt2_xl_adamw_max_batch_size_80gb_mem()
+    print()
+    gpt2_xl_flops_training_duration()
 

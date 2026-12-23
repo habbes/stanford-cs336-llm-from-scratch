@@ -1658,4 +1658,47 @@ And if we break down `num_params` from the previous section, we get:
 
 **FLOPs in a single AdamW step = approx. `14(M + 2VM + 2LM + 12LM**2)`**
 
+One interesting observation here is that FLOPs of the optimizers step (after gradients are computed)
+are not affected by batch size or context length.
 
+#### 4.3.5.c Estimate total training hours based on Model FLOPs Utilization
+
+> Model FLOPs utilization (MFU) is defined as the ratio of observed throughput (tokens per
+> second) relative to the hardware’s theoretical peak FLOP throughput
+> [A. Chowdhery et al., 2022](https://arxiv.org/abs/2204.02311). An NVIDIA H100 GPU has a theoretical peak of 495 teraFLOP/s
+> for “float32” (actually TensorFloat-32, which in reality is “bfloat19”) operations. Assuming
+> you are able to get 50% MFU, how long would it take to train a GPT-2 XL for 400K steps
+> and a batch size of 1024 on a single H100? Following J. Kaplan et al. [25] and
+> J. Hoffmann et al. [26], assume that the backward pass has twice the FLOPs of the forward pass.
+>
+> **Deliverable**: The number of hours training would take, with a brief justification.
+
+I expect that each steps will cost: forward pass FLOPs + backward pass FLOPs + optimizer update step FLOPs.
+
+We already have a resource counter for forward pass FLOPs, and we assume tht backwards FLOPs = 2x forward FLOPs.
+And with the optimizer FLOPs expression above, I've created a function to compute the breakdown
+`gpt2_xl_flops_training_duration` in [`resource_accounting.py`](./resource_accounting.py).
+
+```sh
+uv run python -m cs336_basics.resource_accounting
+```
+
+```sh
+Total FLOPS and training duraton breakdown: GPT2-XL 400k steps, batch_size=1024, MFU=50%
+Forward pass flops per step: 3601494494412800
+Backward pass flops per step: 7202988988825600
+Optimizer update flops per step: 22897526400
+Overall flops per step: 10804506380764800
+
+Optimizer steps: 400000
+Total flops: 4321802552305920000000
+
+Device FLOPS per second: 495000000000000
+Device Model FLOPs Utilization: 0.5
+Effective FLOPS per second: 247500000000000.0
+
+Total duration in seconds: 17461828.494165335
+Total duration in hours: 4850.507915045926
+```
+
+Training would take **4850 hours**, about **202** days. Backward pass accounts for ~66% FLOPs, Forward pass 33% and optimizer step a negligible amount.
