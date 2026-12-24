@@ -3,7 +3,7 @@
 I used this to keep track of my progress to remember where I left off, in case I take an extended break from this.
 
 **Update**: Instead of keeping track of progress here, I'll be reporting progress
-and answers in more detail in the `writeup-*.md` files, e.g. [`writeup-2-bpe.md`](./cs336_basics/writeup-2-bpe.md).
+and answers in more detail in the [`writeups`](./cs336_basics/writeups/) folder, e.g. [`writeups/writeup-2-bpe.md`](./cs336_basics/writeups/writeup-2-bpe.md).
 
 - Implemented `naive_bpe` to get a hang of the algo
   - To run sanity checks of `naive_bpe` implementation, `uv run playground.py` in `cs336_basics`

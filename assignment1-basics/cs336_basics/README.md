@@ -1,6 +1,7 @@
 This folder contains my code implement problem solutions and projects for [homework 1](../cs336_spring2025_assignment1_basics.pdf).
 
-The detailed reports for this section can be found in `writeup-*` files in this folder, such as [writeup-2-bpe.md](./writeup-2-bpe.md) file.
+The detailed reports for this section can be found in `writeup-*` markdown files
+in the [writeups](./writeups) folder, such as [writeups/writeup-2-bpe.md](./writeups/writeup-2-bpe.md) file.
 The docs contain
 answers to problems in the [assignment document](../cs336_spring2025_assignment1_basics.pdf), but it's
 more of a log that I update based on my thought process, insights, experiments and learnigns as I go.
