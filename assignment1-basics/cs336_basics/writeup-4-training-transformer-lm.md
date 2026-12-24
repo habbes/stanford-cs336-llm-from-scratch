@@ -1702,3 +1702,42 @@ Total duration in hours: 4850.507915045926
 ```
 
 Training would take **4850 hours**, about **202** days. Backward pass accounts for ~66% FLOPs, Forward pass 33% and optimizer step a negligible amount.
+
+## 4.4 Learning rate scheduling
+
+The value of the learning rate that leads to the quickest decrease in loss often varies during training. It's common when training
+Transformers to use a learning rate schedule, where we start with a larger learning rate for quicker updates at the beginning,
+and slowly decay to smaller learning rate as the model trains (sometimes it's also common to raise the learning rate back up or restart to help get passed local minima).
+
+In this assignment, we'll implement the **cosine annealing schedule** used to train [LLaMA](https://arxiv.org/abs/2302.13971). I found
+additional reading on the cosine learning rate schedule in [this blog post](https://mbrenndoerfer.com/writing/cosine-learning-rate-schedule-decay-restarts-warmup).
+I will not break down the rationale behind the cosine annealing function here, but I believe the following image
+comparing the cosine annealing curve to a linear learning rate decay schedule helps appreciate the essense of the function and its appeal.
+
+![alt text](cosine-annealing-curve.png)
+
+A scheduler is a function that returns the learning rate as a function of the current step t and other relevant params (such as initial and final learning rates).
+
+The cosine annealing learning rate schedule takes:
+
+- the current iteration $t$
+- the maximum learning rate $\alpha_{\text{max}}$
+- the minimum (final) learning rate $\alpha_{\text{min}}$
+- the number of warm-up iterations $T_w$
+- the final iteration of cosine annealing $T_c$
+
+The learning rate at $t$ is defined as:
+
+$$
+\begin{aligned}
+&\text{(Warm-up) If } t < T_w \text{ then } \alpha_t = \frac{t}{T_w}\alpha_{\text{max}} \\
+&\text{(Cosine annealing) If } T_w <= t <= T_c \text{, then } \alpha_t = \alpha_{\text{min}} + \frac{1}{2}(1 + \cos( \frac{t - T_w}{T_c - T_w}\pi ))(\alpha_{\text{max}} - \alpha_{\text{min}})
+&\text{(Post-annealing) If} t > Tc \text{, then } \alpha_t = \alpha_{\text{min}}
+\end{aligned}
+$$
+
+> **Problem (learning_rate_schedule): Implement cosine learning rate schedule with warmup
+>
+> Write a function that takes $t$, $\alpha_{\text{max}}$, $\alpha_{\text{min}}$, $T_w$ and $T_c$ and returns the learning rate $\alpha_t$ according to
+> the scheduler defined above. Then implement `adapters.get_lr_cosine_schedule` and make sure
+> it passes `uv run pytest -k test_get_lr_cosine_schedule`.
