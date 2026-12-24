@@ -1761,3 +1761,57 @@ tests/test_optimizer.py::test_get_lr_cosine_schedule PASSED
 
 ============================================================================================== 1 passed, 47 deselected in 0.07s ===============================================================================================
 ```
+
+## 4.5 Gradient clipping
+
+During training, some training examples can produce large gradients that can destabilize training. To mitigate this,
+we often use a technique called **gradient clipping**. The idea is to enforce a limit on the norm of the gradient
+after each backward pass before taking an optimizer step.
+
+I was wondering, since the Adam algorithm can adapatable and robust to sudden/abrupt large gradients thanks to
+its moving averages and first and second moments, why then do we need another technique to mitigate the effect of large gradients?
+
+Adam mitigates the immediate effect of large gradients by normalizing updates using the first and second moment estimates.
+However, an unusually large gradient can distort these estimates, particularly the second moment, which decays slowly.
+This can suppress learning for many subsequent steps, even after gradients return to normal.
+Gradient clipping limits the magnitude of gradients before they enter the optimizer, protecting its internal state from extreme outliers.
+
+In short:
+
+- Adam adapts to gradient magnitudes.
+- Gradient clipping prevents extreme gradients from disrupting that adaptation.
+
+They are complementary rather than redundant.
+
+Given the gradient (for all parameters) $g$, we compute its $l_2$-norm $\lVert g \lVert_2$
+(magniute of the gradients tensor).
+
+- If this norm is less than a maximum value $M$, then we leave $g$ as is
+- otherwise we scale $g$ down by a factor of $\frac{M} {\lVert g \lVert_2 + \epsilon}$
+
+Note that the resulting norm will be just under $M$.
+
+> **Problem (`gradient_clipping`): Implement gradient clipping**
+> Write a function that implements gradient clipping. Your function should take a list of parameters
+and a maximum $l_2$-norm. It should modify each parameter gradient in place. 
+Use 𝜀 = 10−6 (thePyTorch default). Then, implement the adapter [`adapters.run_gradient_clipping`] and make sure
+it passes `uv run pytest -k test_gradient_clipping`.
+
+I've implement gradient clipping as `clip_gradients_in_place` in [`optimizers.py`](./optimizers.py).
+
+```sh
+uv run pytest -k test_gradient_clipping
+```
+
+```sh
+===================================================================================================== test session starts =====================================================================================================
+platform darwin -- Python 3.13.9, pytest-9.0.2, pluggy-1.6.0
+rootdir: /Users/habbes/code/learn/stanford-cs336-llm-from-scratch/assignment1-basics
+configfile: pyproject.toml
+plugins: jaxtyping-0.3.9, timeout-2.4.0
+collected 48 items / 47 deselected / 1 selected                                                                                                                                                                               
+
+tests/test_nn_utils.py::test_gradient_clipping PASSED
+
+============================================================================================== 1 passed, 47 deselected in 0.08s ===============================================================================================
+```

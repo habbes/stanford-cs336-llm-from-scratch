@@ -173,3 +173,9 @@ uv run pytest -k test_adamw
 ```sh
 uv run pytest -k test_get_lr_cosine_schedule
 ```
+
+### Gradient clipping
+
+```sh
+uv run pytest -k test_gradient_clipping
+```

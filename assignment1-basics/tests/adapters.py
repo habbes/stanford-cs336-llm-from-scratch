@@ -12,7 +12,7 @@ from torch import Tensor
 from cs336_basics.train_bpe import train_bpe
 from cs336_basics.tokenizer import Tokenizer
 from cs336_basics.nn_modules import Linear, Embedding, RMSNorm, FFSwiGLU, RotaryPositionalEmbedding, softmax, scaled_dot_product_attention, MultiHeadSelfAttention, TransformerBlock, TransformerLM, cross_entropy
-from cs336_basics.optimizers import AdamW, cosine_annealing_learning_rate_schedule
+from cs336_basics.optimizers import AdamW, cosine_annealing_learning_rate_schedule, clip_gradients_in_place
 
 def run_linear(
     d_in: int,
@@ -540,7 +540,7 @@ def run_gradient_clipping(parameters: Iterable[torch.nn.Parameter], max_l2_norm:
 
     The gradients of the parameters (parameter.grad) should be modified in-place.
     """
-    raise NotImplementedError
+    return clip_gradients_in_place(parameters, max_l2_norm)
 
 
 def get_adamw_cls() -> Any:

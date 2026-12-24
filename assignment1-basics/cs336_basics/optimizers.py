@@ -3,7 +3,7 @@ from typing import Optional
 import torch
 import math
 
-def cosine_annealing_learning_rate_schedule(t: int, lr_max: float, lr_min: float, warmup_iters: int, cos_iters: int):
+def cosine_annealing_learning_rate_schedule(t: int, lr_max: float, lr_min: float, warmup_iters: int, cos_iters: int) -> float:
     """
     Implements the cosine annealing learing rate scheduler.
 
@@ -13,6 +13,9 @@ def cosine_annealing_learning_rate_schedule(t: int, lr_max: float, lr_min: float
         lr_min: minimum (final) learning rate
         warmup_iters: the number of warm-up iterations
         cos_iters: the final iteration of cosine annealing
+    
+    Returns:
+        lr: the learning rate to use for this iteration
     """
     if t < warmup_iters:
         return (t/warmup_iters) * lr_max
@@ -21,6 +24,29 @@ def cosine_annealing_learning_rate_schedule(t: int, lr_max: float, lr_min: float
         return lr_min + 1/2 * (1 + math.cos(math.pi * (t - warmup_iters)/(cos_iters - warmup_iters))) * (lr_max - lr_min)
 
     return lr_min
+
+def clip_gradients_in_place(parameters: Iterable[torch.nn.Parameter], max_norm: float, eps: float=10e-6):
+    """
+    Performs gradient clipping in-place: if the L2 norm of the gradients of all the parametrs
+    is less than max_norm, leave the gradients as is. Otherwise scale the gradients
+    down by max_norm/(l2-norm + eps)
+
+    Args:
+        parameters (torch.Tensor): collection of model parameters
+        max_norm (float): maximum l2 norm to enforce
+        eps (float): small value added to denominator for numerical stability
+    
+    """
+    l2_norm = math.sqrt(
+        sum(
+            torch.sum(p.grad * p.grad) for p in parameters if p.grad is not None
+        ))
+
+    if l2_norm >= max_norm:
+        scaling_factor = max_norm / (l2_norm + eps)
+        for p in parameters:
+            if p.grad is not None:
+                p.grad = p.grad * scaling_factor
 
 class SGD(torch.optim.Optimizer):
     """
