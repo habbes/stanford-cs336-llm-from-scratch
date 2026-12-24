@@ -12,7 +12,7 @@ from torch import Tensor
 from cs336_basics.train_bpe import train_bpe
 from cs336_basics.tokenizer import Tokenizer
 from cs336_basics.nn_modules import Linear, Embedding, RMSNorm, FFSwiGLU, RotaryPositionalEmbedding, softmax, scaled_dot_product_attention, MultiHeadSelfAttention, TransformerBlock, TransformerLM, cross_entropy
-from cs336_basics.optimizers import AdamW
+from cs336_basics.optimizers import AdamW, cosine_annealing_learning_rate_schedule
 
 def run_linear(
     d_in: int,
@@ -575,8 +575,12 @@ def run_get_lr_cosine_schedule(
     Returns:
         Learning rate at the given iteration under the specified schedule.
     """
-    raise NotImplementedError
-
+    return cosine_annealing_learning_rate_schedule(
+        t=it,
+        lr_max=max_learning_rate,
+        lr_min=min_learning_rate,
+        warmup_iters=warmup_iters,
+        cos_iters=cosine_cycle_iters)
 
 def run_save_checkpoint(
     model: torch.nn.Module,

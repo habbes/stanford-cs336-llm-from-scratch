@@ -167,3 +167,9 @@ uv run pytest -k test_cross_entropy
 ```sh
 uv run pytest -k test_adamw
 ```
+
+### Cosine annealing learning rate schedule tests
+
+```sh
+uv run pytest -k test_get_lr_cosine_schedule
+```

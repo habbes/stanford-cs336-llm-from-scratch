@@ -1741,3 +1741,23 @@ $$
 > Write a function that takes $t$, $\alpha_{\text{max}}$, $\alpha_{\text{min}}$, $T_w$ and $T_c$ and returns the learning rate $\alpha_t$ according to
 > the scheduler defined above. Then implement `adapters.get_lr_cosine_schedule` and make sure
 > it passes `uv run pytest -k test_get_lr_cosine_schedule`.
+
+I've implemented `cosine_annealing_learning_rate_schedule` in [`optimizers.py`](./optimizers.py)
+and passed the tests:
+
+```sh
+uv run pytest -k test_get_lr_cosine_schedule
+```
+
+```sh
+===================================================================================================== test session starts =====================================================================================================
+platform darwin -- Python 3.13.9, pytest-9.0.2, pluggy-1.6.0
+rootdir: /Users/habbes/code/learn/stanford-cs336-llm-from-scratch/assignment1-basics
+configfile: pyproject.toml
+plugins: jaxtyping-0.3.9, timeout-2.4.0
+collected 48 items / 47 deselected / 1 selected                                                                                                                                                                               
+
+tests/test_optimizer.py::test_get_lr_cosine_schedule PASSED
+
+============================================================================================== 1 passed, 47 deselected in 0.07s ===============================================================================================
+```

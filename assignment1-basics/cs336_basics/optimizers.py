@@ -3,6 +3,25 @@ from typing import Optional
 import torch
 import math
 
+def cosine_annealing_learning_rate_schedule(t: int, lr_max: float, lr_min: float, warmup_iters: int, cos_iters: int):
+    """
+    Implements the cosine annealing learing rate scheduler.
+
+    Args:
+        t: current optimizer iteration
+        lr_max: maximum learning rate
+        lr_min: minimum (final) learning rate
+        warmup_iters: the number of warm-up iterations
+        cos_iters: the final iteration of cosine annealing
+    """
+    if t < warmup_iters:
+        return (t/warmup_iters) * lr_max
+
+    if t <= cos_iters:
+        return lr_min + 1/2 * (1 + math.cos(math.pi * (t - warmup_iters)/(cos_iters - warmup_iters))) * (lr_max - lr_min)
+
+    return lr_min
+
 class SGD(torch.optim.Optimizer):
     """
     A modified version of SGD (stochastic gradient descent)
