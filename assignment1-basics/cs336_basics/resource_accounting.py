@@ -115,7 +115,7 @@ def create_transformer_params_counter():
                     LeafCounter("W2", lambda h: h.d_ff * h.d_model))))),
         CompositeCounter("RMSNorm (output)",
             LeafCounter("g", lambda h: h.d_model)),
-        LeafCounter("Linear (LM Head)", lambda h: h.d_model * h.vocab_size)))
+        LeafCounter("Linear (LM Head)", lambda h: h.d_model * h.vocab_size))
     
     return params_counter
 
